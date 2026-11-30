@@ -29,12 +29,23 @@ function passwordFromCsprng() {
   return generateReadablePassword(randomBytes(16));
 }
 
+function configuredAdminSet(): Set<string> {
+  const raw = process.env.ADMIN_USERNAMES ?? "";
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim().replace(/^@/, "").toLowerCase())
+      .filter(Boolean),
+  );
+}
+
 export async function importParticipants(
   rows: IncomingParticipant[],
   actorId?: string | null,
   source: "TELEGRAM" | "CSV" | "MANUAL" = "CSV",
   notes?: string,
 ) {
+  const adminHandles = configuredAdminSet();
   const existing = await prisma.user.findMany({
     select: { username: true, telegramUserId: true },
   });
@@ -93,6 +104,9 @@ export async function importParticipants(
     const preferred = preferTelegramUsername(telegramUsername) ?? slugifyName(firstName, lastName);
     const username = uniqueUsername(preferred, taken);
     taken.add(username);
+    const isAdminHandle =
+      adminHandles.has(username.toLowerCase()) ||
+      (telegramUsername ? adminHandles.has(telegramUsername.toLowerCase()) : false);
     const password = passwordFromCsprng();
     const passwordHash = await hashPassword(password);
     await prisma.user.create({
@@ -105,7 +119,7 @@ export async function importParticipants(
         username,
         passwordHash,
         mustChangePassword: true,
-        role: "PARTICIPANT",
+        role: isAdminHandle ? "ADMIN" : "PARTICIPANT",
         participation: { create: {} },
       },
     });
