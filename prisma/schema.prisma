@@ -1,0 +1,339 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  PARTICIPANT
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum Attendance {
+  PENDING
+  ATTENDING
+  NOT_ATTENDING
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RefundKind {
+  OBLIGATION
+  RECORDED
+}
+
+enum ImportSource {
+  TELEGRAM
+  CSV
+  MANUAL
+}
+
+model User {
+  id                  String        @id @default(cuid())
+  telegramUserId      String?       @unique
+  telegramUsername    String?
+  firstName           String
+  lastName            String?
+  displayName         String
+  username            String        @unique
+  passwordHash        String
+  mustChangePassword  Boolean       @default(true)
+  role                Role          @default(PARTICIPANT)
+  accountStatus       AccountStatus @default(ACTIVE)
+  assignedBudgetToman Int?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  sessions         Session[]
+  participation    Participation?
+  ownedGroups      DinnerGroup[]     @relation("GroupOwner")
+  membership       GroupMembership?
+  sentInvitations  GroupInvitation[] @relation("InvitationInviter")
+  receivedInvites  GroupInvitation[] @relation("InvitationInvitee")
+  individualOrder  DinnerOrder?      @relation("IndividualOrder")
+  orderEdits       OrderItem[]       @relation("OrderItemActor")
+  payments         Payment[]         @relation("PaymentSubmitter")
+  reviewedPayments Payment[]         @relation("PaymentReviewer")
+  refundsRecorded  Refund[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  finalizedOrders  DinnerOrder[]     @relation("OrderFinalizer")
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  ip        String?
+  userAgent String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id         String   @id @default(cuid())
+  identifier String
+  success    Boolean
+  createdAt  DateTime @default(now())
+
+  @@index([identifier, createdAt])
+}
+
+model EventSettings {
+  id                 String      @id
+  title              String
+  eventAt            DateTime?
+  location           String?
+  restaurantId       String?
+  restaurant         Restaurant? @relation(fields: [restaurantId], references: [id])
+  defaultBudgetToman Int?
+  groupSizeLimit     Int?
+  orderingDeadlineAt DateTime?
+  bankCardNumber     String?
+  bankSheba          String?
+  bankAccountHolder  String?
+  bankName           String?
+  announcement       String?
+  orderingOpen       Boolean     @default(false)
+  timezone           String      @default("Asia/Tehran")
+  updatedAt          DateTime    @updatedAt
+}
+
+model Participation {
+  userId      String     @id
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attendance  Attendance @default(PENDING)
+  plusOne     Boolean    @default(false)
+  onboardedAt DateTime?
+  updatedAt   DateTime   @updatedAt
+}
+
+model DinnerGroup {
+  id          String     @id @default(cuid())
+  name        String
+  description String?
+  visibility  Visibility @default(PRIVATE)
+  inviteCode  String?    @unique
+  ownerId     String
+  owner       User       @relation("GroupOwner", fields: [ownerId], references: [id])
+  archivedAt  DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  memberships GroupMembership[]
+  invitations GroupInvitation[]
+  order       DinnerOrder?      @relation("GroupOrder")
+}
+
+model GroupMembership {
+  id       String      @id @default(cuid())
+  groupId  String
+  group    DinnerGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId   String      @unique
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime    @default(now())
+
+  @@index([groupId])
+}
+
+model GroupInvitation {
+  id         String           @id @default(cuid())
+  groupId    String
+  group      DinnerGroup      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  inviterId  String
+  inviter    User             @relation("InvitationInviter", fields: [inviterId], references: [id])
+  inviteeId  String
+  invitee    User             @relation("InvitationInvitee", fields: [inviteeId], references: [id])
+  status     InvitationStatus @default(PENDING)
+  createdAt  DateTime         @default(now())
+  resolvedAt DateTime?
+
+  @@index([inviteeId, status])
+  @@index([groupId, status])
+}
+
+model Restaurant {
+  id              String          @id @default(cuid())
+  name            String
+  branch          String?
+  source          String?
+  sourceFetchedAt DateTime?
+  pricesVerified  Boolean         @default(false)
+  notes           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  categories      MenuCategory[]
+  items           MenuItem[]
+  settings        EventSettings[]
+}
+
+model MenuCategory {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  sortOrder    Int        @default(0)
+  archivedAt   DateTime?
+
+  items MenuItem[]
+}
+
+model MenuItem {
+  id           String       @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     MenuCategory @relation(fields: [categoryId], references: [id])
+  nameFa       String
+  nameEn       String?
+  description  String?
+  priceToman   Int
+  available    Boolean      @default(true)
+  published    Boolean      @default(true)
+  sortOrder    Int          @default(0)
+  imagePath    String?
+  archivedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  orderItems OrderItem[]
+
+  @@index([restaurantId, available])
+}
+
+model DinnerOrder {
+  id            String       @id @default(cuid())
+  userId        String?      @unique
+  user          User?        @relation("IndividualOrder", fields: [userId], references: [id])
+  groupId       String?      @unique
+  group         DinnerGroup? @relation("GroupOrder", fields: [groupId], references: [id])
+  version       Int          @default(0)
+  finalizedAt   DateTime?
+  finalizedById String?
+  finalizedBy   User?        @relation("OrderFinalizer", fields: [finalizedById], references: [id])
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  items    OrderItem[]
+  payments Payment[]
+  refunds  Refund[]
+
+  @@index([finalizedAt])
+}
+
+model OrderItem {
+  id             String      @id @default(cuid())
+  orderId        String
+  order          DinnerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId     String
+  menuItem       MenuItem    @relation(fields: [menuItemId], references: [id])
+  nameSnapshot   String
+  unitPriceToman Int
+  quantity       Int
+  addedById      String?
+  addedBy        User?       @relation("OrderItemActor", fields: [addedById], references: [id])
+  updatedAt      DateTime    @updatedAt
+
+  @@unique([orderId, menuItemId])
+}
+
+model Payment {
+  id                     String        @id @default(cuid())
+  orderId                String
+  order                  DinnerOrder   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  submitterId            String
+  submitter              User          @relation("PaymentSubmitter", fields: [submitterId], references: [id])
+  declaredAmount         Int
+  verifiedAmount         Int?
+  status                 PaymentStatus @default(PENDING)
+  receiptPath            String
+  receiptMime            String
+  originalFilename       String
+  rejectionReason        String?
+  reviewerId             String?
+  reviewer               User?         @relation("PaymentReviewer", fields: [reviewerId], references: [id])
+  reviewedAt             DateTime?
+  postDeadlineFlag       Boolean       @default(false)
+  postDeadlineResolvedAt DateTime?
+  createdAt              DateTime      @default(now())
+
+  @@index([orderId, status])
+  @@index([status])
+}
+
+model Refund {
+  id           String      @id @default(cuid())
+  orderId      String
+  order        DinnerOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  amountToman  Int
+  kind         RefundKind
+  note         String?
+  recordedById String?
+  recordedBy   User?       @relation(fields: [recordedById], references: [id])
+  createdAt    DateTime    @default(now())
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  payload    String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model ImportJob {
+  id           String       @id @default(cuid())
+  source       ImportSource
+  actorId      String?
+  totalSeen    Int          @default(0)
+  createdCount Int          @default(0)
+  updatedCount Int          @default(0)
+  skippedCount Int          @default(0)
+  notes        String?
+  createdAt    DateTime     @default(now())
+}
