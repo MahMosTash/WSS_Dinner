@@ -1,0 +1,22 @@
+networks:
+  app-net:
+    external: true
+    name: app
+
+services:
+  dinner:
+    image: ${DINNER_IMAGE:-ghcr.io/mahmostash/wss-dinner:latest}
+    build: .
+    container_name: wss-dinner
+    restart: unless-stopped
+    networks:
+      - app-net
+    ports:
+      - 3030:3000
+    env_file:
+      - .env
+    volumes:
+      - dinner-data:/app/private
+
+volumes:
+  dinner-data:

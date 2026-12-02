@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.env*
+!.env.example
+private
+data
+*.db
+*.db-*
+tools
+tests
+coverage
+Dockerfile
+.dockerignore
+*.tsbuildinfo
