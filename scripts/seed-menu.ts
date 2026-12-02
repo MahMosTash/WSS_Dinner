@@ -1,24 +1,69 @@
 import "dotenv/config";
-import { MEYKHOSH_SOURCE, meykhoshImageFor } from "../src/lib/data/meykhosh-menu";
+import { MEYKHOSH_ITEMS, MEYKHOSH_SOURCE, meykhoshImageFor } from "../src/lib/data/meykhosh-menu";
 import { seedMeykhoshIfNeeded } from "../src/server/services/menu";
 import { DEFAULT_EVENT_SETTINGS } from "../src/lib/data/default-settings";
 import { getSettings } from "../src/server/gate";
 import { prisma } from "../src/lib/prisma";
 
+function normalizeName(name: string) {
+  return name.replace(/\s+/g, " ").trim();
+}
+
 async function main() {
   const restaurant = await seedMeykhoshIfNeeded({ publish: true });
-  // Sync local food photos for all existing Kashani menu items without altering orders or prices
+  const targetFetchedAt = new Date(`${MEYKHOSH_SOURCE.fetchedAt}T12:00:00+03:30`);
+  const shouldSyncPrices =
+    process.argv.includes("--force-prices") ||
+    !restaurant.sourceFetchedAt ||
+    restaurant.sourceFetchedAt.getTime() < targetFetchedAt.getTime();
+
+  const catalogByName = new Map(MEYKHOSH_ITEMS.map((i) => [normalizeName(i.nameFa), i]));
+
+  // Sync local food photos and (when a newer Delino snapshot is shipped) menu prices
   const items = await prisma.menuItem.findMany({
     where: { restaurantId: restaurant.id, archivedAt: null },
-    select: { id: true, nameFa: true, imagePath: true },
+    select: { id: true, nameFa: true, priceToman: true, imagePath: true },
   });
   let photosUpdated = 0;
+  let pricesUpdated = 0;
+  let draftOrderItemsUpdated = 0;
   for (const it of items) {
     const img = meykhoshImageFor(it.nameFa);
-    if (img && it.imagePath !== img) {
-      await prisma.menuItem.update({ where: { id: it.id }, data: { imagePath: img } });
-      photosUpdated += 1;
+    const catalog = catalogByName.get(normalizeName(it.nameFa));
+    const nextPrice =
+      shouldSyncPrices && catalog && catalog.priceToman !== it.priceToman
+        ? catalog.priceToman
+        : null;
+    const nextImg = img && it.imagePath !== img ? img : null;
+
+    if (nextImg || nextPrice !== null) {
+      await prisma.menuItem.update({
+        where: { id: it.id },
+        data: {
+          ...(nextImg ? { imagePath: nextImg } : {}),
+          ...(nextPrice !== null ? { priceToman: nextPrice } : {}),
+        },
+      });
+      if (nextImg) photosUpdated += 1;
+      if (nextPrice !== null) {
+        pricesUpdated += 1;
+        // Policy: keep finalized orders locked, update non-finalized draft order items
+        const res = await prisma.orderItem.updateMany({
+          where: {
+            menuItemId: it.id,
+            order: { finalizedAt: null },
+          },
+          data: { unitPriceToman: nextPrice },
+        });
+        draftOrderItemsUpdated += res.count;
+      }
     }
+  }
+  if (shouldSyncPrices) {
+    await prisma.restaurant.update({
+      where: { id: restaurant.id },
+      data: { sourceFetchedAt: targetFetchedAt },
+    });
   }
   const settings = await getSettings();
   await prisma.eventSettings.update({
@@ -56,7 +101,7 @@ async function main() {
     }),
   ]);
   console.log(
-    `Active menu updated: ${restaurant.name} (${restaurant.branch}) — ${catCount} categories, ${itemCount} items (${availCount} available, ${withPhotoCount} with photos, ${photosUpdated} updated).`,
+    `Active menu synced (${MEYKHOSH_SOURCE.fetchedAt}): ${restaurant.name} (${restaurant.branch}) — ${catCount} categories, ${itemCount} items (${availCount} available, ${withPhotoCount} with photos, ${pricesUpdated} prices updated, ${draftOrderItemsUpdated} draft order items updated, ${photosUpdated} photos updated).`,
   );
 }
 

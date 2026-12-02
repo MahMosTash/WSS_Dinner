@@ -33,5 +33,5 @@ VOLUME /app/private
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["node", "-e", "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-# Migrations are idempotent, so every start brings the SQLite file in the volume up to date.
-CMD ["sh", "-c", "npx prisma migrate deploy && exec npx next start"]
+# Migrations and menu sync are idempotent, so every start brings the SQLite file in the volume up to date.
+CMD ["sh", "-c", "npx prisma migrate deploy && npm run db:seed && exec npx next start"]
