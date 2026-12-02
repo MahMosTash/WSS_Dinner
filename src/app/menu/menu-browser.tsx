@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Search } from "lucide-react";
 import { quantityAction } from "@/app/actions/participant";
+import { computeOrderTotalWithTax } from "@/lib/domain/finance";
 import { faNum, toman } from "@/lib/format";
 
 type MenuCategoryDTO = {
@@ -55,13 +56,18 @@ export function MenuBrowser({
     return map;
   }, [categories]);
 
-  const orderTotal = useMemo(() => {
+  const orderSubtotal = useMemo(() => {
     let sum = 0;
     for (const [id, qty] of Object.entries(quantities)) {
       sum += (priceById.get(id) ?? 0) * qty;
     }
     return sum;
   }, [quantities, priceById]);
+
+  const { tax: orderTax, total: orderTotal } = useMemo(
+    () => computeOrderTotalWithTax(orderSubtotal),
+    [orderSubtotal],
+  );
 
   const itemCount = useMemo(
     () => Object.values(quantities).reduce((s, q) => s + q, 0),
@@ -130,8 +136,13 @@ export function MenuBrowser({
               <span className="font-semibold text-ink-deep">{toman(allocatedBudget)}</span>
             </div>
             <div>
-              <span className="text-muted text-xs block">جمع سفارش</span>
+              <span className="text-muted text-xs block">جمع نهایی (با ۱۰٪ مالیات)</span>
               <span className="font-semibold text-ink-deep">{toman(orderTotal)}</span>
+              {orderTax > 0 && (
+                <span className="block text-[11px] text-faint">
+                  اقلام {toman(orderSubtotal)} + مالیات {toman(orderTax)}
+                </span>
+              )}
             </div>
             {outstanding > 0 ? (
               <div>

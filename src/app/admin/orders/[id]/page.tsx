@@ -129,7 +129,13 @@ async function AdminOrderDetailContent({ params }: { params: Promise<{ id: strin
                   <h2 className="text-sm font-semibold text-ink-deep">تراز مالی سفارش</h2>
                   <dl>
                     <LedgerRow label="بودجه تخصیصی" value={toman(bundle.money.allocatedBudget)} />
-                    <LedgerRow label="جمع سفارش" value={toman(bundle.money.orderTotal)} />
+                    <LedgerRow label="جمع اقلام" value={toman(bundle.money.orderSubtotal)} />
+                    <LedgerRow label="مالیات (۱۰٪)" value={toman(bundle.money.orderTax)} />
+                    <LedgerRow
+                      label="جمع نهایی سفارش"
+                      value={toman(bundle.money.orderTotal)}
+                      emphasis="strong"
+                    />
                     <LedgerRow label="پرداخت تأییدشده خالص" value={toman(bundle.money.approvedCredit)} />
                     <LedgerRow
                       label="مانده پرداخت"

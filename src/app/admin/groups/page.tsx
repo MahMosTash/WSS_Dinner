@@ -90,7 +90,7 @@ async function AdminGroupsContent() {
                           <strong>{toman(bundle.money.allocatedBudget)}</strong>
                         </div>
                         <div>
-                          <span className="text-muted block">جمع سفارش</span>
+                          <span className="text-muted block">جمع نهایی (با مالیات)</span>
                           <strong>{toman(bundle.money.orderTotal)}</strong>
                         </div>
                         <div>

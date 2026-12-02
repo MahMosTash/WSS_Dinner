@@ -191,7 +191,13 @@ async function GroupDetailContent({ params }: { params: Promise<{ id: string }> 
                   <h2 className="text-sm font-semibold text-ink-deep mb-2">وضعیت مالی گروه</h2>
                   <dl>
                     <LedgerRow label="بودجه تجمیعی گروه" value={toman(bundle.money.allocatedBudget)} />
-                    <LedgerRow label="جمع سفارش مشترک" value={toman(bundle.money.orderTotal)} />
+                    <LedgerRow label="جمع اقلام" value={toman(bundle.money.orderSubtotal)} />
+                    <LedgerRow label="مالیات (۱۰٪)" value={toman(bundle.money.orderTax)} />
+                    <LedgerRow
+                      label="جمع نهایی سفارش مشترک"
+                      value={toman(bundle.money.orderTotal)}
+                      emphasis="strong"
+                    />
                     <LedgerRow label="پرداخت تأییدشده" value={toman(bundle.money.approvedCredit)} />
                     {bundle.money.outstandingPayment > 0 ? (
                       <LedgerRow

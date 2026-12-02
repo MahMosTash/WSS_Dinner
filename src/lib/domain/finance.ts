@@ -1,5 +1,9 @@
+export const ORDER_TAX_PERCENT = 10;
+
 export type MoneyInput = {
   allocatedBudget: number;
+  orderSubtotal?: number;
+  orderTax?: number;
   orderTotal: number;
   approvedPayments: number;
   recordedRefunds: number;
@@ -7,6 +11,8 @@ export type MoneyInput = {
 
 export type MoneySnapshot = {
   allocatedBudget: number;
+  orderSubtotal: number;
+  orderTax: number;
   orderTotal: number;
   additionalRequired: number;
   approvedCredit: number;
@@ -22,11 +28,44 @@ function assertNonNegativeInt(name: string, value: number) {
   }
 }
 
+/**
+ * Exact integer 10% tax (half-up rounding) applied to the order subtotal.
+ */
+export function computeOrderTax(subtotalToman: number): number {
+  assertNonNegativeInt("subtotalToman", subtotalToman);
+  return Math.floor((subtotalToman + 5) / 10);
+}
+
+/**
+ * Computes subtotal, 10% VAT tax, and final invoice total (1.1x subtotal)
+ * guaranteeing `subtotal + tax === total` as non-negative integer Tomans.
+ */
+export function computeOrderTotalWithTax(subtotalToman: number): {
+  subtotal: number;
+  tax: number;
+  total: number;
+} {
+  const tax = computeOrderTax(subtotalToman);
+  return {
+    subtotal: subtotalToman,
+    tax,
+    total: subtotalToman + tax,
+  };
+}
+
 export function computeFinances(input: MoneyInput): MoneySnapshot {
   assertNonNegativeInt("allocatedBudget", input.allocatedBudget);
   assertNonNegativeInt("orderTotal", input.orderTotal);
   assertNonNegativeInt("approvedPayments", input.approvedPayments);
   assertNonNegativeInt("recordedRefunds", input.recordedRefunds);
+
+  const orderSubtotal = input.orderSubtotal ?? input.orderTotal;
+  const orderTax = input.orderTax ?? 0;
+  assertNonNegativeInt("orderSubtotal", orderSubtotal);
+  assertNonNegativeInt("orderTax", orderTax);
+  if (orderSubtotal + orderTax !== input.orderTotal) {
+    throw new Error("orderSubtotal + orderTax must equal orderTotal");
+  }
 
   const additionalRequired = Math.max(0, input.orderTotal - input.allocatedBudget);
   const approvedCredit = Math.max(0, input.approvedPayments - input.recordedRefunds);
@@ -36,6 +75,8 @@ export function computeFinances(input: MoneyInput): MoneySnapshot {
 
   return {
     allocatedBudget: input.allocatedBudget,
+    orderSubtotal,
+    orderTax,
     orderTotal: input.orderTotal,
     additionalRequired,
     approvedCredit,

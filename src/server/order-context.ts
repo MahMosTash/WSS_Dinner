@@ -3,6 +3,7 @@ import {
   allocatedBudgetForMembers,
   attendanceCounts,
   computeFinances,
+  computeOrderTotalWithTax,
   sumItemTotal,
 } from "@/lib/domain/finance";
 import { deriveOrderStatus } from "@/lib/domain/order-status";
@@ -106,7 +107,8 @@ export function snapshotFromRecords(input: {
   finalized: boolean;
 }) {
   const allocated = allocatedBudgetForMembers(input.members);
-  const orderTotal = sumItemTotal(input.items);
+  const orderSubtotal = sumItemTotal(input.items);
+  const { tax: orderTax, total: orderTotal } = computeOrderTotalWithTax(orderSubtotal);
   const approvedPayments = input.payments
     .filter((p) => p.status === "APPROVED")
     .reduce((s, p) => s + (p.verifiedAmount ?? 0), 0);
@@ -115,6 +117,8 @@ export function snapshotFromRecords(input: {
     .reduce((s, r) => s + r.amountToman, 0);
   const money = computeFinances({
     allocatedBudget: allocated,
+    orderSubtotal,
+    orderTax,
     orderTotal,
     approvedPayments,
     recordedRefunds,

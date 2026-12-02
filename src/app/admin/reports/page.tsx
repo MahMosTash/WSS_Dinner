@@ -38,7 +38,6 @@ async function AdminReportsContent() {
     <AdminFrame>
       {async () => {
         const finalizedTable = await buildRestaurantOrderTable("finalized");
-        const grandTotal = finalizedTable.rows.reduce((s, r) => s + Number(r[4] ?? 0), 0);
         const totalQty = finalizedTable.rows.reduce((s, r) => s + Number(r[2] ?? 0), 0);
 
         return (
@@ -84,7 +83,8 @@ async function AdminReportsContent() {
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-ink-deep">
-                  پیش‌نمایش سفارش نهایی رستوران ({faNum(totalQty)} پرس · {toman(grandTotal)})
+                  پیش‌نمایش سفارش نهایی رستوران ({faNum(totalQty)} پرس · جمع نهایی{" "}
+                  {toman(finalizedTable.grandTotal)})
                 </h2>
               </div>
               {finalizedTable.rows.length === 0 ? (
@@ -114,6 +114,28 @@ async function AdminReportsContent() {
                         </tr>
                       ))}
                     </tbody>
+                    <tfoot className="border-t-2 border-border bg-surface-subtle/60">
+                      <tr>
+                        <td colSpan={4} className="px-3 py-2 text-muted font-medium">
+                          جمع اقلام
+                        </td>
+                        <td className="px-3 py-2 font-semibold">{toman(finalizedTable.subtotal)}</td>
+                      </tr>
+                      <tr>
+                        <td colSpan={4} className="px-3 py-2 text-muted font-medium">
+                          مالیات بر ارزش افزوده (۱۰٪)
+                        </td>
+                        <td className="px-3 py-2 font-semibold">{toman(finalizedTable.tax)}</td>
+                      </tr>
+                      <tr className="border-t border-border">
+                        <td colSpan={4} className="px-3 py-2.5 font-bold text-ink-deep">
+                          جمع نهایی فاکتور
+                        </td>
+                        <td className="px-3 py-2.5 font-bold text-ink-deep">
+                          {toman(finalizedTable.grandTotal)}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               )}

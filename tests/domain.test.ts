@@ -3,6 +3,8 @@ import {
   allocatedBudgetForMembers,
   attendanceCounts,
   computeFinances,
+  computeOrderTax,
+  computeOrderTotalWithTax,
   isFinanciallyEligible,
   sanitizeSpreadsheetCell,
   sumItemTotal,
@@ -115,6 +117,41 @@ describe("Finance calculations", () => {
       }),
     ).toThrow();
     expect(() => sumItemTotal([{ quantity: -1, unitPriceToman: 100 }])).toThrow();
+    expect(() =>
+      computeFinances({
+        allocatedBudget: 600_000,
+        orderSubtotal: 500_000,
+        orderTax: 50_000,
+        orderTotal: 500_000,
+        approvedPayments: 0,
+        recordedRefunds: 0,
+      }),
+    ).toThrow();
+  });
+
+  it("computes exact integer 10% tax and 1.1x final total", () => {
+    expect(computeOrderTotalWithTax(0)).toEqual({ subtotal: 0, tax: 0, total: 0 });
+    expect(computeOrderTotalWithTax(500_000)).toEqual({
+      subtotal: 500_000,
+      tax: 50_000,
+      total: 550_000,
+    });
+    expect(computeOrderTotalWithTax(1_145_000)).toEqual({
+      subtotal: 1_145_000,
+      tax: 114_500,
+      total: 1_259_500,
+    });
+    expect(computeOrderTotalWithTax(94_830)).toEqual({
+      subtotal: 94_830,
+      tax: 9_483,
+      total: 104_313,
+    });
+    expect(computeOrderTotalWithTax(38_285)).toEqual({
+      subtotal: 38_285,
+      tax: 3_829,
+      total: 42_114,
+    });
+    expect(() => computeOrderTax(-10)).toThrow();
   });
 });
 

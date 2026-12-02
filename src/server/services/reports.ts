@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
-import { sanitizeSpreadsheetCell } from "@/lib/domain/finance";
+import { computeOrderTotalWithTax, sanitizeSpreadsheetCell } from "@/lib/domain/finance";
 import { allActiveOrderBundles } from "@/server/order-context";
 import { assertConfigReadyForOrdering } from "@/server/gate";
 import { ORDER_STATUS_LABEL } from "@/lib/domain/order-status";
@@ -83,12 +83,15 @@ export async function buildRestaurantOrderTable(mode: "finalized" | "incomplete"
     }
   }
 
-  const headers = ["نام غذا", "دسته‌بندی", "تعداد کل", "قیمت واحد (تومان)", "جمع کل (تومان)"];
+  const headers = ["نام غذا", "دسته‌بندی", "تعداد کل", "قیمت واحد (تومان)", "جمع اقلام (تومان)"];
   const rows: TabularCell[][] = Array.from(map.values())
     .sort((a, b) => a.category.localeCompare(b.category, "fa") || a.name.localeCompare(b.name, "fa"))
     .map((r) => [r.name, r.category, r.qty, r.unit, r.qty * r.unit]);
 
-  return { headers, rows };
+  const subtotal = rows.reduce((s, r) => s + Number(r[4] ?? 0), 0);
+  const { tax, total: grandTotal } = computeOrderTotalWithTax(subtotal);
+
+  return { headers, rows, subtotal, tax, grandTotal };
 }
 
 export async function restaurantOrderExport(
@@ -97,9 +100,18 @@ export async function restaurantOrderExport(
   modeOverride?: "finalized" | "incomplete" | "all",
 ) {
   const mode = modeOverride ?? (onlyFinalized ? "finalized" : "all");
-  const { headers, rows } = await buildRestaurantOrderTable(mode);
-  if (format === "xlsx") return toXlsx("سفارش رستوران", headers, rows);
-  return toCsv(headers, rows);
+  const { headers, rows, subtotal, tax, grandTotal } = await buildRestaurantOrderTable(mode);
+  const exportRows: TabularCell[][] =
+    rows.length > 0
+      ? [
+          ...rows,
+          ["جمع اقلام", "", "", "", subtotal],
+          ["مالیات بر ارزش افزوده (۱۰٪)", "", "", "", tax],
+          ["جمع نهایی فاکتور", "", "", "", grandTotal],
+        ]
+      : rows;
+  if (format === "xlsx") return toXlsx("سفارش رستوران", headers, exportRows);
+  return toCsv(headers, exportRows);
 }
 
 export async function buildDetailedOrderTable(onlyFinalized = false) {
@@ -113,7 +125,9 @@ export async function buildDetailedOrderTable(onlyFinalized = false) {
     "تعداد مهمان همراه",
     "مجموع حاضرین",
     "اقلام انتخاب‌شده",
-    "جمع سفارش (تومان)",
+    "جمع اقلام (تومان)",
+    "مالیات ۱۰٪ (تومان)",
+    "جمع نهایی سفارش (تومان)",
     "بودجه تخصیصی (تومان)",
     "پرداخت تأییدشده (تومان)",
     "مانده پرداخت (تومان)",
@@ -135,6 +149,8 @@ export async function buildDetailedOrderTable(onlyFinalized = false) {
       b.counts.plusOnes,
       b.counts.totalAttendees,
       foods || "—",
+      b.money.orderSubtotal,
+      b.money.orderTax,
       b.money.orderTotal,
       b.money.allocatedBudget,
       b.money.approvedCredit,
@@ -196,7 +212,9 @@ export async function buildFinancialTable() {
     "نام گروه یا فرد",
     "اعضا",
     "بودجه تخصیصی (تومان)",
-    "جمع سفارش (تومان)",
+    "جمع اقلام (تومان)",
+    "مالیات ۱۰٪ (تومان)",
+    "جمع نهایی سفارش (تومان)",
     "مبلغ اضافه مورد نیاز (تومان)",
     "پرداخت تأییدشده خالص (تومان)",
     "پرداخت در انتظار بررسی (تومان)",
@@ -222,6 +240,8 @@ export async function buildFinancialTable() {
       name,
       members,
       b.money.allocatedBudget,
+      b.money.orderSubtotal,
+      b.money.orderTax,
       b.money.orderTotal,
       b.money.additionalRequired,
       b.money.approvedCredit,

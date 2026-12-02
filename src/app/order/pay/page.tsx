@@ -43,7 +43,13 @@ async function PayContent() {
             <section className="surface p-5">
               <dl>
                 <LedgerRow label="بودجه تخصیصی" value={toman(money.allocatedBudget)} />
-                <LedgerRow label="جمع سفارش فعلی" value={toman(money.orderTotal)} />
+                <LedgerRow label="جمع اقلام" value={toman(money.orderSubtotal)} />
+                <LedgerRow label="مالیات (۱۰٪)" value={toman(money.orderTax)} />
+                <LedgerRow
+                  label="جمع نهایی سفارش"
+                  value={toman(money.orderTotal)}
+                  emphasis="strong"
+                />
                 <LedgerRow label="پرداخت تأییدشده قبلی" value={toman(money.approvedCredit)} />
                 <LedgerRow
                   label="مانده قابل پرداخت"

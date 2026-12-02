@@ -49,7 +49,14 @@ async function MenuContent() {
                   منوی رستوران{restaurant ? ` — ${restaurant.name}` : ""}
                 </h1>
                 {restaurant?.branch && (
-                  <p className="text-xs text-muted mt-0.5">شعبه {restaurant.branch}</p>
+                  <p className="text-xs text-muted mt-0.5">
+                    شعبه {restaurant.branch} · ۱۰٪ مالیات بر ارزش افزوده به جمع نهایی فاکتور اضافه می‌شود.
+                  </p>
+                )}
+                {!restaurant?.branch && (
+                  <p className="text-xs text-muted mt-0.5">
+                    ۱۰٪ مالیات بر ارزش افزوده به جمع نهایی فاکتور اضافه می‌شود.
+                  </p>
                 )}
               </div>
               {orderData.kind === "GROUP" && (

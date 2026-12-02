@@ -133,7 +133,7 @@ async function AdminOverviewContent() {
               </h2>
               <div className="surface grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-border">
                 <MetricTile label="کل بودجه تخصیصی" value={toman(ov.allocated)} href="/admin/reports" />
-                <MetricTile label="ارزش کل سفارش‌ها" value={toman(ov.orderValue)} href="/admin/orders" />
+                <MetricTile label="ارزش کل سفارش‌ها (با ۱۰٪ مالیات)" value={toman(ov.orderValue)} href="/admin/orders" />
                 <MetricTile label="پرداخت اضافه تأییدشده" value={toman(ov.approved)} href="/admin/payments?status=APPROVED" tone="success" />
                 <MetricTile
                   label="مانده پرداخت‌نشده"

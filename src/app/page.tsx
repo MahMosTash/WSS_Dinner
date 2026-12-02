@@ -246,7 +246,15 @@ async function DashboardContent() {
                           : undefined
                       }
                     />
-                    <LedgerRow label="جمع سفارش فعلی" value={toman(money.orderTotal)} />
+                    <LedgerRow
+                      label="جمع نهایی سفارش (با ۱۰٪ مالیات)"
+                      value={toman(money.orderTotal)}
+                      hint={
+                        money.orderSubtotal > 0
+                          ? `جمع اقلام ${toman(money.orderSubtotal)} + مالیات ${toman(money.orderTax)}`
+                          : undefined
+                      }
+                    />
                     {money.approvedCredit > 0 && (
                       <LedgerRow
                         label="پرداخت اضافه تأییدشده"

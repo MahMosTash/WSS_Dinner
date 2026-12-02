@@ -165,8 +165,10 @@ describe("End-to-end business rules & workflows", () => {
     const initial = await myOrder(ctx.ali);
     await setItemQuantity(ctx.ali, ctx.pizzaA.id, 1, initial.bundle.order.version);
     const afterAdd = await myOrder(ctx.ali);
-    expect(afterAdd.bundle.money.orderTotal).toBe(500_000);
-    expect(afterAdd.bundle.money.remainingBudget).toBe(100_000);
+    expect(afterAdd.bundle.money.orderSubtotal).toBe(500_000);
+    expect(afterAdd.bundle.money.orderTax).toBe(50_000);
+    expect(afterAdd.bundle.money.orderTotal).toBe(550_000);
+    expect(afterAdd.bundle.money.remainingBudget).toBe(50_000);
     expect(afterAdd.bundle.status).toBe("READY_TO_FINALIZE");
 
     const finalized = await finalizeOrder(ctx.ali, afterAdd.bundle.order.version);
@@ -200,8 +202,10 @@ describe("End-to-end business rules & workflows", () => {
       plusOnes: 1,
       totalAttendees: 3,
     });
-    // Sara's 1 pizzaA was merged into group order
-    expect(groupOrder.bundle.money.orderTotal).toBe(500_000);
+    // Sara's 1 pizzaA (500k + 10% tax = 550k) was merged into group order
+    expect(groupOrder.bundle.money.orderSubtotal).toBe(500_000);
+    expect(groupOrder.bundle.money.orderTax).toBe(50_000);
+    expect(groupOrder.bundle.money.orderTotal).toBe(550_000);
 
     // Non-owner Sara cannot finalize group order
     await expect(finalizeOrder(ctx.sara, groupOrder.bundle.order.version)).rejects.toThrow();
@@ -242,18 +246,21 @@ describe("End-to-end business rules & workflows", () => {
   });
 
   it("Scenario C & D: above budget, partial & rejected payments, verified amount, no duplicate approval", async () => {
-    // Ali orders 2 × 900k = 1.8M with 600k budget -> 1.2M outstanding
+    // Ali orders 2 × 900k = 1.8M + 10% tax = 1.98M with 600k budget -> 1.38M outstanding
     const init = await myOrder(ctx.ali);
     await setItemQuantity(ctx.ali, ctx.pizzaB.id, 2, init.bundle.order.version);
     const over = await myOrder(ctx.ali);
-    expect(over.bundle.money.outstandingPayment).toBe(1_200_000);
+    expect(over.bundle.money.orderSubtotal).toBe(1_800_000);
+    expect(over.bundle.money.orderTax).toBe(180_000);
+    expect(over.bundle.money.orderTotal).toBe(1_980_000);
+    expect(over.bundle.money.outstandingPayment).toBe(1_380_000);
     expect(over.bundle.status).toBe("ADDITIONAL_PAYMENT_REQUIRED");
 
     // Cannot finalize while underfunded
     await expect(finalizeOrder(ctx.ali, over.bundle.order.version)).rejects.toThrow();
 
     // Submit first receipt -> gets rejected
-    const p1 = await submitPayment(ctx.ali, 1_200_000, fakePngFile("bad.png"));
+    const p1 = await submitPayment(ctx.ali, 1_380_000, fakePngFile("bad.png"));
     let cur = await myOrder(ctx.ali);
     expect(cur.bundle.status).toBe("PAYMENT_UNDER_REVIEW");
     await expect(finalizeOrder(ctx.ali, cur.bundle.order.version)).rejects.toThrow();
@@ -271,12 +278,12 @@ describe("End-to-end business rules & workflows", () => {
     ).rejects.toThrow();
 
     cur = await myOrder(ctx.ali);
-    expect(cur.bundle.money.outstandingPayment).toBe(500_000);
+    expect(cur.bundle.money.outstandingPayment).toBe(680_000);
     await expect(finalizeOrder(ctx.ali, cur.bundle.order.version)).rejects.toThrow();
 
-    // Partial payment 2: 500k approved -> eligible & finalize
-    const p3 = await submitPayment(ctx.ali, 500_000, fakePngFile("part2.png"));
-    await reviewPayment(ctx.admin, p3.id, { approve: true, verifiedAmount: 500_000 });
+    // Partial payment 2: 680k approved -> eligible & finalize
+    const p3 = await submitPayment(ctx.ali, 680_000, fakePngFile("part2.png"));
+    await reviewPayment(ctx.admin, p3.id, { approve: true, verifiedAmount: 680_000 });
 
     cur = await myOrder(ctx.ali);
     expect(cur.bundle.money.outstandingPayment).toBe(0);
@@ -288,34 +295,34 @@ describe("End-to-end business rules & workflows", () => {
 
   it("Scenario E: editing finalized order, overpayment & refund reconciliation without double subtraction", async () => {
     const init = await myOrder(ctx.ali);
-    // Order 2 × 500k = 1M (budget 600k -> need 400k)
+    // Order 2 × 500k = 1M + 10% tax = 1.1M (budget 600k -> need 500k)
     await setItemQuantity(ctx.ali, ctx.pizzaA.id, 2, init.bundle.order.version);
-    const p = await submitPayment(ctx.ali, 400_000, fakePngFile());
-    await reviewPayment(ctx.admin, p.id, { approve: true, verifiedAmount: 400_000 });
+    const p = await submitPayment(ctx.ali, 500_000, fakePngFile());
+    await reviewPayment(ctx.admin, p.id, { approve: true, verifiedAmount: 500_000 });
     let cur = await myOrder(ctx.ali);
     await finalizeOrder(ctx.ali, cur.bundle.order.version);
 
-    // Edit finalized order down to 1 × 500k (below budget) -> reopens + 400k refund obligation
+    // Edit finalized order down to 1 × 500k (550k with tax, below 600k budget) -> reopens + 500k refund obligation
     cur = await myOrder(ctx.ali);
     await setItemQuantity(ctx.ali, ctx.pizzaA.id, 1, cur.bundle.order.version);
     cur = await myOrder(ctx.ali);
     expect(cur.bundle.status).toBe("READY_TO_FINALIZE"); // reopened
-    expect(cur.bundle.refundObligation).toBe(400_000);
+    expect(cur.bundle.refundObligation).toBe(500_000);
 
-    // Record partial refund 150k -> obligation drops to 250k (NOT 100k!)
+    // Record partial refund 150k -> obligation drops to 350k (NOT 200k!)
     await recordRefund(ctx.admin, cur.order.id, 150_000, "واریز بخش اول");
     cur = await myOrder(ctx.ali);
-    expect(cur.bundle.refundObligation).toBe(250_000);
+    expect(cur.bundle.refundObligation).toBe(350_000);
     expect(cur.bundle.recordedRefundTotal).toBe(150_000);
     const obRows = await prisma.refund.findMany({
       where: { orderId: cur.order.id, kind: "OBLIGATION" },
     });
-    expect(obRows.reduce((s, r) => s + r.amountToman, 0)).toBe(250_000);
+    expect(obRows.reduce((s, r) => s + r.amountToman, 0)).toBe(350_000);
 
-    // Increase order to 2 × 500k = 1M -> remaining 250k credit covers part of 400k -> 150k outstanding
+    // Increase order to 2 × 500k = 1.1M with tax -> remaining 350k credit covers part of 500k -> 150k outstanding
     await setItemQuantity(ctx.ali, ctx.pizzaA.id, 2, cur.bundle.order.version);
     cur = await myOrder(ctx.ali);
-    expect(cur.bundle.money.approvedCredit).toBe(250_000);
+    expect(cur.bundle.money.approvedCredit).toBe(350_000);
     expect(cur.bundle.money.outstandingPayment).toBe(150_000);
   });
 
@@ -376,11 +383,13 @@ describe("End-to-end business rules & workflows", () => {
       sortOrder: 0,
     });
 
-    // Ali's FINALIZED order keeps 500k; Reza's DRAFT order updates to 700k!
+    // Ali's FINALIZED order keeps 500k (+10% tax = 550k); Reza's DRAFT order updates to 700k (+10% tax = 770k)!
     const aliNow = await myOrder(ctx.ali);
     const rezaNow = await myOrder(ctx.reza);
-    expect(aliNow.bundle.money.orderTotal).toBe(500_000);
-    expect(rezaNow.bundle.money.orderTotal).toBe(700_000);
+    expect(aliNow.bundle.money.orderSubtotal).toBe(500_000);
+    expect(aliNow.bundle.money.orderTotal).toBe(550_000);
+    expect(rezaNow.bundle.money.orderSubtotal).toBe(700_000);
+    expect(rezaNow.bundle.money.orderTotal).toBe(770_000);
 
     // Mark pizzaA unavailable -> Reza cannot finalize or increase, but CAN remove
     await toggleMenuItemAvailability(ctx.admin, ctx.pizzaA.id, false);
@@ -393,10 +402,10 @@ describe("End-to-end business rules & workflows", () => {
   });
 
   it("Scenario F: deadline enforcement & post-deadline payment approval surfaces for admin resolution", async () => {
-    // Ali orders above budget and submits receipt BEFORE deadline
+    // Ali orders above budget (900k + 10% tax = 990k; budget 600k -> need 390k) and submits receipt BEFORE deadline
     const init = await myOrder(ctx.ali);
     await setItemQuantity(ctx.ali, ctx.pizzaB.id, 1, init.bundle.order.version);
-    const pay = await submitPayment(ctx.ali, 300_000, fakePngFile());
+    const pay = await submitPayment(ctx.ali, 390_000, fakePngFile());
 
     // Move deadline into the past (1 minute ago, after payment createdAt? Set payment createdAt 10m ago & deadline 5m ago)
     const tenMinAgo = new Date(Date.now() - 10 * 60_000);
@@ -417,7 +426,7 @@ describe("End-to-end business rules & workflows", () => {
     ).rejects.toThrow();
 
     // Admin approves payment AFTER deadline -> flagged, NOT auto-finalized
-    await reviewPayment(ctx.admin, pay.id, { approve: true, verifiedAmount: 300_000 });
+    await reviewPayment(ctx.admin, pay.id, { approve: true, verifiedAmount: 390_000 });
     const updatedPay = await prisma.payment.findUnique({ where: { id: pay.id } });
     expect(updatedPay?.postDeadlineFlag).toBe(true);
     const aliAfterApprove = await myOrder(ctx.ali);
@@ -477,9 +486,13 @@ describe("End-to-end business rules & workflows", () => {
     const finCsv = (await financialExport("csv")) as string;
 
     expect(restCsv).toContain("پیتزا مخلوط");
+    expect(restCsv).toContain("مالیات بر ارزش افزوده (۱۰٪)");
+    expect(restCsv).toContain("550000");
     expect(restXlsx.byteLength).toBeGreaterThan(1000);
     expect(detCsv).toContain("علی رضایی");
+    expect(detCsv).toContain("550000");
     expect(attCsv).toContain("مریم احمدی");
+    expect(finCsv).toContain("550000");
     expect(finCsv).not.toContain(first.credentials[0]!.password);
     expect(attCsv).not.toContain(first.credentials[0]!.password);
   });

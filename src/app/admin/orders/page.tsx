@@ -109,7 +109,7 @@ async function AdminOrdersContent({
                       <th className="px-3 py-2.5 font-semibold">اعضا / همراه</th>
                       <th className="px-3 py-2.5 font-semibold">اقلام</th>
                       <th className="px-3 py-2.5 font-semibold">بودجه</th>
-                      <th className="px-3 py-2.5 font-semibold">جمع سفارش</th>
+                      <th className="px-3 py-2.5 font-semibold">جمع نهایی (با مالیات)</th>
                       <th className="px-3 py-2.5 font-semibold">پرداخت تأییدشده</th>
                       <th className="px-3 py-2.5 font-semibold">مانده</th>
                       <th className="px-3 py-2.5 font-semibold">وضعیت</th>

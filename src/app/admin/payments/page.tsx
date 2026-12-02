@@ -159,7 +159,7 @@ async function AdminPaymentsContent({
                               </dd>
                             </div>
                             <div>
-                              <dt className="text-muted">جمع سفارش / بودجه</dt>
+                              <dt className="text-muted">جمع با مالیات / بودجه</dt>
                               <dd className="font-medium text-ink mt-0.5">
                                 {bundle
                                   ? `${toman(bundle.money.orderTotal)} / ${toman(bundle.money.allocatedBudget)}`

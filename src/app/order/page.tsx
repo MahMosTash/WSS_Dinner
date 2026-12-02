@@ -250,7 +250,13 @@ async function OrderContent() {
                   <h2 className="text-sm font-semibold text-ink-deep">جمع‌بندی مالی</h2>
                   <dl>
                     <LedgerRow label="بودجه تخصیصی" value={toman(money.allocatedBudget)} />
-                    <LedgerRow label="جمع سفارش" value={toman(money.orderTotal)} />
+                    <LedgerRow label="جمع اقلام" value={toman(money.orderSubtotal)} />
+                    <LedgerRow label="مالیات بر ارزش افزوده (۱۰٪)" value={toman(money.orderTax)} />
+                    <LedgerRow
+                      label="جمع نهایی فاکتور"
+                      value={toman(money.orderTotal)}
+                      emphasis="strong"
+                    />
                     <LedgerRow label="مبلغ اضافه مورد نیاز" value={toman(money.additionalRequired)} />
                     <LedgerRow
                       label="پرداخت تأییدشده خالص"
